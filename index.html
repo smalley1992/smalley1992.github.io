@@ -1,93 +1,130 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Energy Tariff Dashboard</title>
-    <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css">
-    <link rel="stylesheet" href="styles.css">
-</head>
-<body class="container-fluid py-5">
-    <!-- Logo and Title -->
-    <div class="header text-center">
-        <h1 id="dashboardTitle">Octopus Energy Tracker Prices</h1>
-        <button type="button" id="prevDay" class="day-nav-btn" aria-label="Previous day">
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
-        </button>
-        <h2 id="currentDate" style="font-size: 1.25rem; display: inline-block;"></h2>
-        <button type="button" id="nextDay" class="day-nav-btn" aria-label="Next day">
-            <i class="fas fa-arrow-right" aria-hidden="true"></i>
-        </button>
-        <h2 id="currentRegion" style="font-size: 1.25rem;"></h2>
-        <h2 id="currentTariff" style="font-size: 1.25rem;"></h2>
-        <p id="tariffMeta" class="tariff-meta"></p>
-    </div>
-
-    <div class="settings-icon" onclick="toggleSettingsPanel()">
-        <i class="fas fa-cog"></i>
-    </div>
-    <div class="settings-panel">
-        <!-- Close button at the top right corner of the settings panel -->
-        <button class="btn-close" onclick="toggleSettingsPanel()">X</button>
-        <div class="mb-3">
-            <label for="datePicker" class="form-label">Select Date:</label>
-            <input type="date" id="datePicker" class="form-control">
-        </div>
-        <div class="mb-3">
-            <label for="regionPicker" class="form-label">Select Region:</label>
-            <select id="regionPicker" class="form-control">
-                <option value="A">Eastern England</option>
-                <option value="B">East Midlands</option>
-                <option value="C">London</option>
-                <option value="D">Merseyside and Northern Wales</option>
-                <option value="E">West Midlands</option>
-                <option value="F" selected>North Eastern England</option>
-                <option value="G">North Western England</option>
-                <option value="H">Southern England</option>
-                <option value="J">South Eastern England</option>
-                <option value="K">Southern Wales</option>
-                <option value="L">South Western England</option>
-                <option value="M">Yorkshire</option>
-                <option value="N">Southern Scotland</option>
-                <option value="P">Northern Scotland</option>
-            </select>
-        </div>
-        <div class="mb-3">
-            <label for="tariffPicker" class="form-label">Select Tariff:</label>
-            <select id="tariffPicker" class="form-control"></select>
-        </div>
-        <div class="mb-3">
-            <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="budgetAdjustmentToggle">
-                <label class="form-check-label" for="budgetAdjustmentToggle">Apply pre-April 2026 budget adjustment</label>
-                <small class="form-text text-light d-block">Adjusts displayed prices by -3.5p (electricity) and -0.33p (gas) for pre-2026 customers.</small>
-            </div>
-        </div>
-        <div class="mb-3">
-            <button id="colorSchemeToggle" class="btn btn-secondary">Switch to Colorblind Mode</button>
-        </div>
-    </div>
-    <div class="d-flex flex-row justify-content-center flex-wrap">
-        <div id="gasTariffData" class="tile">
-            <div class="loading">Loading gas data...</div>
-        </div>
-        <div id="electricityTariffData" class="tile">
-            <div class="loading">Loading electricity data...</div>
-        </div>
-        <div id="priceTrendContainer" class="tile trend-tile">
-            <div class="title h5">Electricity Price Trend (Past 7 Days)</div>
-            <div class="trend-chart-wrapper">
-                <canvas id="priceTrendChart" aria-label="7 day electricity price trend chart" role="img"></canvas>
-            </div>
-            <div id="chartStatus" class="chart-status">Loading trend...</div>
-        </div>
-    </div>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <script src="script.js"></script>
-    <div class="referral-link text-center py-4">
-        <button class="close-btn">&times;</button>
-        <a href="https://share.octopus.energy/teal-lion-434" class="btn btn-primary" target="_blank">Join Octopus Energy and Get £50 Credit!</a>
-    </div>
-</body>
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Octopus Tracker | Daily electricity and gas prices</title>
+    <link rel="icon" href="favicon.ico" />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="rates.js"></script>
+    <script defer src="script.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg viewBox="0 0 64 56" width="48" aria-hidden="true">
+          <path
+            d="M11 32V23a21 21 0 0 1 42 0v9q0 9 9 6c0 11-12 14-18 6q-3 11-12 11T20 44C14 52 2 49 2 38q9 3 9-6"
+            fill="#ff89d1"
+          />
+          <g fill="#1b123f">
+            <circle cx="23" cy="24" r="3" />
+            <circle cx="41" cy="24" r="3" />
+          </g>
+          <path
+            d="M28 30q4 6 8 0"
+            fill="none"
+            stroke="#1b123f"
+            stroke-width="3"
+            stroke-linecap="round"
+          /></svg
+        >Octopus Tracker
+      </h1>
+      <button id="widgets">iOS widgets</button>
+    </header>
+    <main>
+      <section class="controls" aria-label="Price settings">
+        <label>Region<select id="region"></select></label>
+        <label>Tracker version<select id="tariff"></select></label>
+        <label>Date<input type="date" id="day" /></label>
+      </section>
+      <p id="notice" role="status"></p>
+      <div class="nav">
+        <button id="prev" aria-label="Previous day">‹</button>
+        <h2 id="dateTitle"></h2>
+        <button id="next" aria-label="Next day">›</button>
+      </div>
+      <section class="board" aria-label="Unit rates" aria-live="polite">
+        <article>
+          <h3>
+            <svg viewBox="0 0 24 24">
+              <path d="M14 1 3 14h7l-1 9L21 9h-8z" /></svg
+            >Electricity
+          </h3>
+          <div id="electricity"></div>
+        </article>
+        <article>
+          <h3>
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M10 1C12 7 4 9 4 15a8 8 0 0 0 16 0q0-5-3-8 0 5-3 5Q16 5 10 1"
+              /></svg
+            >Gas
+          </h3>
+          <div id="gas"></div>
+        </article>
+      </section>
+      <div class="meta">
+        <span>Per kWh including VAT · UK time</span
+        ><button id="refresh">Refresh</button>
+      </div>
+      <label id="adjustLabel" hidden
+        ><input type="checkbox" id="adjust" /> Estimate legacy discount (−3.5p
+        electricity, −0.33p gas). Only use if missing from published
+        rates.</label
+      >
+      <section class="history">
+        <h2>Electricity over 7 days</h2>
+        <p class="legend">
+          Tracker <span>Flexible Octopus (Direct Debit)</span>
+        </p>
+        <div id="chart"></div>
+        <details>
+          <summary>Daily prices in p/kWh</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Tracker</th>
+                <th>Flexible</th>
+              </tr>
+            </thead>
+            <tbody id="daily"></tbody>
+          </table>
+        </details>
+      </section>
+      <aside id="referral">
+        <a href="https://share.octopus.energy/teal-lion-434" rel="sponsored"
+          >Join Octopus Energy with my referral link</a
+        >
+        <button aria-label="Dismiss referral" id="dismiss">×</button>
+      </aside>
+    </main>
+    <footer>
+      Independent tracker ·
+      <a href="https://octopus.energy/tracker-faqs/">Octopus Energy FAQ</a> ·
+      <a href="https://github.com/smalley1992/smalley1992.github.io">GitHub</a>
+    </footer>
+    <dialog>
+      <button id="close" aria-label="Close">×</button>
+      <h2>iOS widgets</h2>
+      <p>
+        Install
+        <a href="https://apps.apple.com/gb/app/scriptable/id1405459188"
+          >Scriptable</a
+        >, then copy the script into a new script and save it.
+      </p>
+      <button id="copy">Copy widget script</button>
+      <a href="OctopusTrackerSmallWidget.js">View code</a>
+      <p>
+        Add a small Home Screen or rectangular Lock Screen Scriptable widget.
+        Choose your saved script and enter this parameter for your selection.
+      </p>
+      <code id="parameter"></code>
+      <p>
+        Use “latest” to follow new products automatically. Check your bill for
+        your own version.
+      </p>
+    </dialog>
+  </body>
 </html>

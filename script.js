@@ -1,423 +1,302 @@
-const datePicker = document.getElementById('datePicker');
-const today = new Date();
-const tomorrow = new Date(today);
-tomorrow.setDate(tomorrow.getDate() + 1);
-
-const maxDate = tomorrow.toISOString().split('T')[0];
-datePicker.setAttribute('max', maxDate);
-datePicker.value = today.toISOString().split('T')[0];
-
-const TRACKER_TARIFFS = [
-    { code: 'SILVER-24-04-03', label: 'April 2024 v1', formulaEffectiveFrom: '3 April 2024', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-24-07-01', label: 'July 2024 v1', formulaEffectiveFrom: '1 July 2024', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-24-10-01', label: 'October 2024 v1', formulaEffectiveFrom: '1 October 2024', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-24-12-31', label: 'December 2024 v1', formulaEffectiveFrom: '31 December 2024', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-25-04-11', label: 'April 2025 v1', formulaEffectiveFrom: '11 April 2025', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-25-04-15', label: 'April 2025 v2', formulaEffectiveFrom: '15 April 2025', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-25-09-02', label: 'September 2025 v1', formulaEffectiveFrom: '2 September 2025', sourceBasis: 'Octopus Tracker API product code' },
-    { code: 'SILVER-26-04-01', label: 'April 2026 formula era', formulaEffectiveFrom: '1 April 2026', sourceBasis: 'Tracker FAQ formula era; API product availability may vary' }
+const el = (id) => document.getElementById(id);
+const region = el("region"),
+  tariff = el("tariff"),
+  day = el("day");
+const query = new URLSearchParams(location.search);
+const names = [
+  "Eastern England",
+  "East Midlands",
+  "London",
+  "Merseyside & North Wales",
+  "West Midlands",
+  "North Eastern England",
+  "North Western England",
+  "Southern England",
+  "South Eastern England",
+  "South Wales",
+  "South Western England",
+  "Yorkshire",
+  "Southern Scotland",
+  "Northern Scotland",
 ];
-
-const PRE_2026_ADJUSTMENTS = {
-    electricity: 3.5,
-    gas: 0.33
+Array.from(regions).forEach((r, i) =>
+  region.add(new Option(r + " · " + names[i], r)),
+);
+function label(code) {
+  return (
+    new Date("20" + code.slice(7) + "T12:00Z").toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      month: "long",
+      year: "numeric",
+    }) + (code === "SILVER-25-04-15" ? " v2" : " v1")
+  );
+}
+let current = versions[0],
+  generation = 0,
+  today = ukDay();
+tariff.add(new Option("Latest · " + label(current), "latest"));
+versions.forEach((code) => tariff.add(new Option(label(code), code)));
+region.value = query.get("region")?.toUpperCase() || "F";
+if (!region.value) region.value = "F";
+const requested = query.get("tariff")?.toUpperCase();
+if (/^SILVER-\d{2}-\d{2}-\d{2}$/.test(requested)) {
+  if (!versions.includes(requested))
+    tariff.add(new Option(requested, requested));
+  tariff.value = requested;
+}
+day.value = today;
+day.min = "2023-12-06";
+function dateLabel(d, opts) {
+  return new Date(d + "T12:00Z").toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    ...opts,
+  });
+}
+async function get(url) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(12000),
+    cache: "no-store",
+  });
+  if (!res.ok) throw Error(res.status);
+  const data = await res.json();
+  if (!Array.isArray(data.results)) throw Error("Invalid data");
+  return data;
+}
+function showFuel(id, a, b, failed, d) {
+  if (failed) {
+    el(id).textContent = "Could not load rates. Try Refresh.";
+    return;
+  }
+  let change = "";
+  if (a !== null && b !== null) {
+    const diff = Number(formatPrice(b)) - Number(formatPrice(a));
+    change =
+      diff === 0
+        ? "Same"
+        : (diff > 0 ? "↑ " : "↓ ") +
+          (a === 0
+            ? formatPrice(Math.abs(diff)) + "p"
+            : (100 * Math.abs(diff / a)).toFixed(1) + "%");
+  }
+  el(id).innerHTML =
+    "<strong>" +
+    (a === null ? "—" : formatPrice(a) + "<small>p</small>") +
+    "</strong>" +
+    (a === null ? "<p>No rate published</p>" : "") +
+    '<div class="following">' +
+    (d === today
+      ? "Tomorrow"
+      : dateLabel(shift(d, 1), {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+        })) +
+    "<b>" +
+    (b === null
+      ? d >= today
+        ? "Not published yet"
+        : "No rate published"
+      : formatPrice(b) + "p &nbsp; " + change) +
+    "</b></div>";
+}
+function plot(days, series) {
+  const fmt = (v) => (v === null ? "—" : formatPrice(v));
+  el("daily").innerHTML = days
+    .map(
+      (d, i) =>
+        "<tr><td>" +
+        dateLabel(d, { day: "numeric", month: "short" }) +
+        "</td><td>" +
+        fmt(series[0][i]) +
+        "</td><td>" +
+        fmt(series[1][i]) +
+        "</td></tr>",
+    )
+    .join("");
+  const numbers = series.flat().filter(Number.isFinite);
+  if (!numbers.length) {
+    el("chart").textContent = "No rates available for this week.";
+    return;
+  }
+  const lo = Math.floor(Math.min(...numbers)) - 1,
+    hi = Math.ceil(Math.max(...numbers)) + 1;
+  const x = (i) => 55 + 75 * i,
+    y = (n) => 15 + (120 * (hi - n)) / (hi - lo);
+  let svg = '<svg viewBox="0 0 540 169" aria-hidden="true">';
+  for (let i = 0; i <= 2; i++) {
+    const v = lo + (i * (hi - lo)) / 2;
+    svg +=
+      '<path stroke="#494269" d="M42 ' +
+      y(v) +
+      'h490"/><text x="1" y="' +
+      (y(v) + 4) +
+      '">' +
+      v +
+      "p</text>";
+  }
+  days.forEach(
+    (d, i) =>
+      (svg +=
+        '<text text-anchor="middle" x="' +
+        x(i) +
+        '" y="161">' +
+        dateLabel(d, { weekday: "short" }) +
+        "</text>"),
+  );
+  series.forEach((values, k) => {
+    const color = k ? "#ffaad9" : "#65f1d4";
+    values.forEach((v, i) => {
+      if (v === null) return;
+      if (i && values[i - 1] !== null)
+        svg +=
+          '<path stroke="' +
+          color +
+          '" stroke-width="2.6" stroke-dasharray="' +
+          (k ? "6 4" : "none") +
+          '" d="M' +
+          x(i - 1) +
+          " " +
+          y(values[i - 1]) +
+          "L" +
+          x(i) +
+          " " +
+          y(v) +
+          '"/>';
+      svg +=
+        '<circle fill="' +
+        color +
+        '" cx="' +
+        x(i) +
+        '" cy="' +
+        y(v) +
+        '" r="4"><title>' +
+        days[i] +
+        " · " +
+        fmt(v) +
+        "p</title></circle>";
+    });
+  });
+  el("chart").innerHTML = svg + "</svg>";
+}
+async function refresh() {
+  const run = ++generation,
+    d = day.value,
+    r = region.value,
+    selection = tariff.value;
+  day.max = shift(today, 1);
+  if (!d || !day.validity.valid) {
+    day.value = today;
+    return refresh();
+  }
+  el("prev").disabled = d === day.min;
+  el("next").disabled = d === day.max;
+  el("dateTitle").textContent =
+    (d === today ? "Today, " : "") +
+    dateLabel(d, { day: "numeric", month: "long", year: "numeric" });
+  el("parameter").textContent = r + "," + selection;
+  const legacy =
+    selection !== "latest" &&
+    selection < "SILVER-26-04-01" &&
+    d >= "2026-04-01";
+  el("adjustLabel").hidden = !legacy;
+  const discount = legacy && el("adjust").checked;
+  for (const id of ["gas", "electricity", "chart"])
+    el(id).textContent = "Loading…";
+  el("daily").replaceChildren();
+  const warnings = [];
+  el("notice").textContent = "";
+  if (selection === "latest") {
+    try {
+      const newest = latestProduct(await get(productsURL));
+      if (run !== generation) return;
+      current = newest;
+      tariff.options[0].text = "Latest · " + label(current);
+      if (!Array.from(tariff.options).some((o) => o.value === current))
+        tariff.add(new Option(label(current), current), 1);
+    } catch {
+      warnings.push("Could not check latest version. Using " + current + ".");
+    }
+  }
+  if (run !== generation) return;
+  const code = selection === "latest" ? current : selection;
+  if (d < "20" + code.slice(7))
+    warnings.push(
+      "This date predates the selected tariff. Choose an earlier version.",
+    );
+  if (discount) warnings.push("Showing estimated discounted prices.");
+  const [electric, gas, flex] = await Promise.all(
+    [
+      endpoint(code, r, "electricity", d, 6),
+      endpoint(code, r, "gas", d),
+      endpoint("VAR-22-11-01", r, "electricity", d, 6),
+    ].map((url) =>
+      get(url)
+        .then((data) => data.results)
+        .catch(() => null),
+    ),
+  );
+  if (run !== generation) return;
+  function rate(rows, date) {
+    const v = price(rows || [], date);
+    return v === null
+      ? null
+      : v -
+          (discount && date >= "2026-04-01" ? (rows === gas ? 0.33 : 3.5) : 0);
+  }
+  for (const [id, rows] of [
+    ["electricity", electric],
+    ["gas", gas],
+  ])
+    showFuel(id, rate(rows, d), rate(rows, shift(d, 1)), !rows, d);
+  if (!flex) warnings.push("Flexible comparison unavailable.");
+  el("notice").textContent = warnings.join(" ");
+  const days = Array.from({ length: 7 }, (_, i) => shift(d, i - 6));
+  plot(days, [
+    days.map((date) => rate(electric, date)),
+    days.map((date) => price(flex || [], date)),
+  ]);
+}
+for (const input of [region, tariff])
+  input.onchange = () => {
+    query.set("region", region.value);
+    query.set("tariff", tariff.value);
+    history.replaceState(null, "", "?" + query);
+    el("adjust").checked = false;
+    refresh();
+  };
+day.onchange = el("adjust").onchange = el("refresh").onclick = refresh;
+el("prev").onclick = () => {
+  day.value = shift(day.value, -1);
+  refresh();
 };
-
-
-let autoCloseTimeout = null;
-let priceTrendChart = null;
-
-function closeReferralBar() {
-    const referralLinkBar = document.querySelector('.referral-link');
-    referralLinkBar.style.display = 'none';
-}
-
-document.getElementById('datePicker').addEventListener('change', function() {
-    updateData(this.value);
-    updateTitleDate(this.value);
-});
-
-document.getElementById('regionPicker').addEventListener('change', function() {
-    updateCurrentRegion();
-
-    const selectedRegion = this.value;
-    const selectedTariff = document.getElementById('tariffPicker').value;
-    const newUrl = `${window.location.pathname}?region=${selectedRegion}&tariff=${selectedTariff}`;
-
-    history.pushState({ path: newUrl }, '', newUrl);
-    updateData(datePicker.value);
-});
-
-document.getElementById('tariffPicker').addEventListener('change', function() {
-    const selectedTariff = this.value;
-    const currentRegion = document.getElementById('regionPicker').value;
-    const newUrl = `${window.location.pathname}?region=${currentRegion}&tariff=${selectedTariff}`;
-
-    history.pushState({ path: newUrl }, '', newUrl);
-    updateData(datePicker.value);
-    updateCurrentTariff();
-});
-
-document.getElementById('datePicker').addEventListener('change', resetAutoCloseTimer);
-document.getElementById('regionPicker').addEventListener('change', resetAutoCloseTimer);
-document.getElementById('tariffPicker').addEventListener('change', resetAutoCloseTimer);
-
-document.querySelector('.settings-panel').addEventListener('mousemove', resetAutoCloseTimer);
-document.querySelector('.settings-panel').addEventListener('keypress', resetAutoCloseTimer);
-
-document.addEventListener('DOMContentLoaded', function() {
-    const params = new URLSearchParams(window.location.search);
-    const regionFromURL = params.get('region');
-    const tariffFromURL = params.get('tariff');
-
-    const regionPicker = document.getElementById('regionPicker');
-    if (regionFromURL) {
-        const normalizedRegionFromURL = regionFromURL.toUpperCase();
-        for (const option of regionPicker.options) {
-            if (option.value === normalizedRegionFromURL) {
-                option.selected = true;
-                break;
-            }
-        }
-    }
-
-    const tariffPicker = document.getElementById('tariffPicker');
-    populateTariffPicker();
-    if (tariffFromURL) {
-        const normalizedTariffFromURL = tariffFromURL.toUpperCase();
-        for (const option of tariffPicker.options) {
-            if (option.value === normalizedTariffFromURL) {
-                option.selected = true;
-                break;
-            }
-        }
-    }
-
-    updateData(datePicker.value);
-    updateCurrentRegion();
-    updateCurrentTariff();
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-    const prevDayButton = document.getElementById('prevDay');
-    const nextDayButton = document.getElementById('nextDay');
-
-    const adjustDate = (days) => {
-        const currentDate = new Date(datePicker.value);
-        currentDate.setDate(currentDate.getDate() + days);
-
-        const maxSelectableDate = new Date();
-        maxSelectableDate.setDate(maxSelectableDate.getDate() + 1);
-
-        if (currentDate <= maxSelectableDate) {
-            datePicker.value = currentDate.toISOString().split('T')[0];
-            updateData(datePicker.value);
-            updateTitleDate(datePicker.value);
-        }
-    };
-
-    prevDayButton.addEventListener('click', () => adjustDate(-1));
-    nextDayButton.addEventListener('click', () => adjustDate(1));
-});
-
-async function updateData(selectedDate) {
-    const date = selectedDate ? new Date(selectedDate) : new Date();
-    const tomorrowDateObject = new Date(date);
-    tomorrowDateObject.setDate(date.getDate() + 1);
-
-    const todayDate = date.toISOString().split('T')[0];
-    const tomorrowDate = tomorrowDateObject.toISOString().split('T')[0];
-
-    await fetchTariffData('gas', todayDate, 'Today');
-    await fetchTariffData('electricity', todayDate, 'Today');
-    await fetchTariffData('gas', tomorrowDate, 'Tomorrow');
-    await fetchTariffData('electricity', tomorrowDate, 'Tomorrow');
-    await updateTrendChart(todayDate);
-}
-
-function updateTitleDate(selectedDate) {
-    const date = selectedDate ? new Date(selectedDate) : new Date();
-    const dateString = date.toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
-    document.getElementById('currentDate').textContent = `Date: ${dateString}`;
-}
-
-function updateCurrentRegion() {
-    const regionPicker = document.getElementById('regionPicker');
-    const selectedRegion = regionPicker.options[regionPicker.selectedIndex].text;
-    document.getElementById('currentRegion').textContent = `Region: ${selectedRegion}`;
-}
-
-
-function populateTariffPicker(defaultTariffCode = 'SILVER-25-04-15') {
-    const tariffPicker = document.getElementById('tariffPicker');
-    tariffPicker.innerHTML = '';
-
-    TRACKER_TARIFFS.forEach((tariff) => {
-        const option = document.createElement('option');
-        option.value = tariff.code;
-        option.textContent = tariff.label;
-        if (tariff.code === defaultTariffCode) {
-            option.selected = true;
-        }
-        tariffPicker.appendChild(option);
-    });
-}
-
-function getSelectedTariffConfig() {
-    const selectedTariff = document.getElementById('tariffPicker').value;
-    return TRACKER_TARIFFS.find((tariff) => tariff.code === selectedTariff);
-}
-
-function applyBudgetAdjustmentIfEnabled(value, tariffType) {
-    const toggle = document.getElementById('budgetAdjustmentToggle');
-    const selectedTariff = getSelectedTariffConfig();
-    const adjustment = PRE_2026_ADJUSTMENTS[tariffType];
-    const isPre2026Tariff = selectedTariff ? selectedTariff.code !== 'SILVER-26-04-01' : false;
-    const shouldAdjust = Boolean(toggle && toggle.checked && isPre2026Tariff && Number.isFinite(adjustment));
-
-    if (!shouldAdjust) {
-        return value;
-    }
-
-    const adjusted = value - adjustment;
-    return Math.max(adjusted, 0);
-}
-
-function updateCurrentTariff() {
-    const tariffPicker = document.getElementById('tariffPicker');
-    const selectedTariff = tariffPicker.value;
-
-    const selectedTariffConfig = TRACKER_TARIFFS.find((tariff) => tariff.code === selectedTariff);
-    const tariffDisplayText = selectedTariffConfig ? selectedTariffConfig.label : '';
-    document.getElementById('currentTariff').textContent = `Tariff: ${tariffDisplayText}`;
-
-    const metaElement = document.getElementById('tariffMeta');
-    if (metaElement && selectedTariffConfig) {
-        metaElement.textContent = `Formula effective from ${selectedTariffConfig.formulaEffectiveFrom} · ${selectedTariffConfig.sourceBasis}`;
-    }
-}
-
-async function fetchTariffData(tariffType, date, period) {
-    const selectedRegion = document.getElementById('regionPicker').value;
-    const selectedTariff = document.getElementById('tariffPicker').value;
-
-    const baseUrl = `https://api.octopus.energy/v1/products/${selectedTariff}/${tariffType}-tariffs/${tariffType[0].toUpperCase()}-1R-${selectedTariff}-${selectedRegion}/standard-unit-rates/`;
-    const url = `${baseUrl}?period_from=${date}T00:00:00Z&period_to=${date}T22:59:59Z`;
-
-    const response = await fetch(url);
-    if (response.ok) {
-        const data = await response.json();
-        displayPriceAndDate(data.results[0], `${tariffType}TariffData`, tariffType, period);
-    } else {
-        document.getElementById(`${tariffType}TariffData`).innerHTML = 'Data loading error';
-    }
-}
-
-function displayPriceAndDate(result, elementId, tariffType, period) {
-    const container = document.getElementById(elementId);
-    if (period === 'Today') {
-        const adjustedTodayPrice = applyBudgetAdjustmentIfEnabled(result.value_inc_vat, tariffType);
-        const priceHTML = `<div class='price'>${adjustedTodayPrice.toFixed(2)}p</div>`;
-        const iconColor = tariffType === 'gas' ? 'style="color:orange;"' : 'style="color:YELLOW;"';
-        const iconClass = tariffType === 'gas' ? 'fa-burn' : 'fa-bolt';
-        container.innerHTML = `<i class="fas ${iconClass} icon" ${iconColor}></i>
-                            <div class='title h5'>${tariffType.toUpperCase()} Tariff</div>
-                            ${priceHTML}
-                            <div class='tomorrow-price' id='tomorrow-${tariffType}'>Loading...</div>`;
-    } else if (period === 'Tomorrow') {
-        if (!result || result.value_inc_vat === undefined) {
-            document.getElementById(`tomorrow-${tariffType}`).innerHTML = 'Tomorrow: Available Soon';
-            return;
-        }
-
-        const tomorrowPrice = parseFloat(applyBudgetAdjustmentIfEnabled(result.value_inc_vat, tariffType).toFixed(2));
-        const todayElement = document.getElementById(`${tariffType}TariffData`);
-        const todayPriceElement = todayElement.querySelector('.price');
-        const todayPrice = todayPriceElement ? parseFloat(todayPriceElement.textContent.replace('p', '')) : 0;
-
-        let priceClass = '';
-        let iconHtml = 'Tomorrow:&nbsp;';
-        let percentageChange = 0;
-        if (tomorrowPrice > todayPrice) {
-            priceClass = 'highlight-red';
-            percentageChange = ((tomorrowPrice - todayPrice) / todayPrice) * 100;
-            iconHtml += '<i class="fas fa-arrow-up" style="color:red;"></i>&nbsp;';
-        } else if (tomorrowPrice < todayPrice) {
-            priceClass = 'highlight-green';
-            percentageChange = ((todayPrice - tomorrowPrice) / todayPrice) * 100;
-            iconHtml += '<i class="fas fa-arrow-down" style="color:green;"></i>&nbsp;';
-        }
-
-        const percentageChangeHtml = percentageChange > 0 ? ` <span class="${priceClass}" style="font-size:0.8rem;">(${percentageChange.toFixed(2)}%)</span>` : '';
-
-        const tomorrowElement = document.getElementById(`tomorrow-${tariffType}`);
-        tomorrowElement.innerHTML = `${iconHtml}<span class="${priceClass}">${tomorrowPrice}p</span>&nbsp;${percentageChangeHtml}`;
-    }
-}
-
-async function fetchDailyRate(productCode, tariffType, regionCode, date) {
-    const tariffCode = `${tariffType[0].toUpperCase()}-1R-${productCode}-${regionCode}`;
-    const endpoint = `https://api.octopus.energy/v1/products/${productCode}/${tariffType}-tariffs/${tariffCode}/standard-unit-rates/`;
-    const url = `${endpoint}?period_from=${date}T00:00:00Z&period_to=${date}T23:59:59Z`;
-
-    const response = await fetch(url);
-    if (!response.ok) {
-        return null;
-    }
-
-    const data = await response.json();
-    if (!data.results || !data.results.length) {
-        return null;
-    }
-
-    return parseFloat(data.results[0].value_inc_vat.toFixed(2));
-}
-
-async function updateTrendChart(selectedDate) {
-    const statusEl = document.getElementById('chartStatus');
-    const regionCode = document.getElementById('regionPicker').value;
-    const trackerProduct = document.getElementById('tariffPicker').value;
-    const baselineProduct = 'VAR-22-11-01';
-
-    const endDate = new Date(selectedDate);
-    const labels = [];
-    const trackerSeries = [];
-    const baselineSeries = [];
-
-    for (let index = 6; index >= 0; index -= 1) {
-        const pointDate = new Date(endDate);
-        pointDate.setDate(endDate.getDate() - index);
-        const dateString = pointDate.toISOString().split('T')[0];
-
-        labels.push(pointDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }));
-
-        const [trackerRate, baselineRate] = await Promise.all([
-            fetchDailyRate(trackerProduct, 'electricity', regionCode, dateString),
-            fetchDailyRate(baselineProduct, 'electricity', regionCode, dateString)
-        ]);
-
-        trackerSeries.push(trackerRate);
-        baselineSeries.push(baselineRate);
-    }
-
-    const hasAnyData = trackerSeries.some((value) => value !== null) || baselineSeries.some((value) => value !== null);
-    if (!hasAnyData) {
-        statusEl.textContent = 'Unable to load 7 day trend data for this region/tariff.';
-        return;
-    }
-
-    statusEl.textContent = 'Tracker vs SVR baseline (p/kWh)';
-
-    const ctx = document.getElementById('priceTrendChart').getContext('2d');
-    if (priceTrendChart) {
-        priceTrendChart.destroy();
-    }
-
-    priceTrendChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels,
-            datasets: [
-                {
-                    label: 'Tracker',
-                    data: trackerSeries,
-                    borderColor: '#4dd0e1',
-                    backgroundColor: 'rgba(77, 208, 225, 0.25)',
-                    tension: 0.3,
-                    spanGaps: true
-                },
-                {
-                    label: 'SVR baseline',
-                    data: baselineSeries,
-                    borderColor: '#ffb74d',
-                    backgroundColor: 'rgba(255, 183, 77, 0.2)',
-                    borderDash: [6, 6],
-                    tension: 0.2,
-                    spanGaps: true
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    labels: { color: '#F8F8FF' }
-                }
-            },
-            scales: {
-                x: {
-                    ticks: { color: '#F8F8FF' },
-                    grid: { color: 'rgba(248,248,255,0.15)' }
-                },
-                y: {
-                    ticks: {
-                        color: '#F8F8FF',
-                        callback: (value) => `${value}p`
-                    },
-                    grid: { color: 'rgba(248,248,255,0.15)' }
-                }
-            }
-        }
-    });
-}
-
-function resetAutoCloseTimer() {
-    clearTimeout(autoCloseTimeout);
-
-    autoCloseTimeout = setTimeout(() => {
-        document.querySelector('.settings-panel').style.display = 'none';
-    }, 5000);
-}
-
-function toggleSettingsPanel() {
-    const panel = document.querySelector('.settings-panel');
-    const isPanelOpen = panel.style.display === 'block';
-
-    if (isPanelOpen) {
-        panel.style.display = 'none';
-        clearTimeout(autoCloseTimeout);
-    } else {
-        panel.style.display = 'block';
-        resetAutoCloseTimer();
-    }
-}
-
-window.onload = function() {
-    updateData(datePicker.value);
-    updateTitleDate(datePicker.value);
-    updateCurrentRegion();
-    updateCurrentTariff();
-
-    setInterval(function() {
-        updateData(datePicker.value);
-        updateTitleDate(datePicker.value);
-        updateCurrentRegion();
-        updateCurrentTariff();
-    }, 3600000);
+el("next").onclick = () => {
+  day.value = shift(day.value, 1);
+  refresh();
 };
-
-document.addEventListener('DOMContentLoaded', function() {
-    const toggleButton = document.getElementById('colorSchemeToggle');
-
-    toggleButton.addEventListener('click', function() {
-        document.body.classList.toggle('colorblind');
-
-        const isColorblindMode = document.body.classList.contains('colorblind');
-        localStorage.setItem('colorScheme', isColorblindMode ? 'colorblind' : 'default');
-        toggleButton.textContent = isColorblindMode ? 'Switch to Default Mode' : 'Switch to Colorblind Mode';
-    });
-
-    if (localStorage.getItem('colorScheme') === 'colorblind') {
-        document.body.classList.add('colorblind');
-        toggleButton.textContent = 'Switch to Default Mode';
-    }
-
-    const budgetAdjustmentToggle = document.getElementById('budgetAdjustmentToggle');
-    budgetAdjustmentToggle.addEventListener('change', function() {
-        updateData(datePicker.value);
-        updateCurrentTariff();
-    });
-
-    document.querySelector('.close-btn').addEventListener('click', closeReferralBar);
+const dialog = document.querySelector("dialog");
+el("widgets").onclick = () => dialog.showModal();
+el("close").onclick = () => dialog.close();
+el("copy").onclick = async () => {
+  try {
+    const res = await fetch("OctopusTrackerSmallWidget.js");
+    if (!res.ok) throw Error();
+    await navigator.clipboard.writeText(await res.text());
+    el("copy").textContent = "Copied";
+  } catch {
+    el("copy").textContent = "Use View code to copy";
+  }
+};
+function tick() {
+  const now = ukDay();
+  if (day.value === today) day.value = now;
+  today = now;
+  refresh();
+}
+setInterval(tick, 900000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && today !== ukDay()) tick();
 });
+refresh();
+el("dismiss").onclick = () => {
+  el("referral").hidden = true;
+};

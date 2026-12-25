@@ -1,118 +1,36 @@
-# Octopus Tracker Tariff
+# Octopus Tracker
 
-A single-page website and Scriptable widget for monitoring the Octopus Tracker tariff. Easily select your region, date, and tariff to view current and next day prices.
+[Open the price tracker](https://octopustracker.small3y.co.uk/) or [view the widget script](OctopusTrackerSmallWidget.js).
 
----
+This is the maintained home of the website and both Scriptable layouts. The [original files](_archive) are a snapshot of smalley1992/OctopusEnergyTrackerPrices at 08df6f2. The older research notes and screenshots are historical.
 
-## Overview
+## Choose your tariff
 
-- **Website:**  
-  View tariff information on a single-page website with customizable settings.
-  
-- **Scriptable Widget:**  
-  Display current and next day prices directly on your home screen using the Scriptable app.
+The default is North Eastern England (F) and the latest domestic Octopus Tracker product from the [Octopus catalogue](https://api.octopus.energy/v1/products/). If discovery fails, latest uses December 2026 v1 (SILVER-26-12-18) with a warning. Your agreement may differ. Select the version on your bill to keep it fixed. [Example for Yorkshire in April 2026](https://octopustracker.small3y.co.uk/?region=M&tariff=SILVER-26-04-01).
 
----
+The site shows published VAT-inclusive pence per kWh, excluding standing charges. The chart compares electricity with Flexible Octopus Direct Debit. Missing prices stay blank. The optional legacy estimate subtracts 3.5p for electricity and 0.33p for gas on dates from April 2026 for older products only. Leave it off if the reduction is already included. Widgets always show API rates. See the [Tracker FAQ](https://octopus.energy/tracker-faqs/).
 
-## URL Configuration
+[Region map](images/regions.png)
 
-You can set the region and tariff directly in the URL. For example:
+| Code | Region | Code | Region |
+|---|---|---|---|
+| A | Eastern England | H | Southern England |
+| B | East Midlands | J | South Eastern England |
+| C | London | K | South Wales |
+| D | Merseyside and North Wales | L | South Western England |
+| E | West Midlands | M | Yorkshire |
+| F | North Eastern England | N | Southern Scotland |
+| G | North Western England | P | Northern Scotland |
 
-https://octopustracker.small3y.co.uk/?region=M&tariff=SILVER-24-04-03
+## Home and Lock Screen widgets
 
+1. Install [Scriptable](https://apps.apple.com/gb/app/scriptable/id1405459188). On the site choose your region and tariff, then use **iOS widgets** to copy the code.
+2. Paste into a new Scriptable script or replace your old script. Save and run once to preview.
+3. Add a small Home Screen or rectangular Lock Screen Scriptable widget. Choose the saved script and set its parameter to e.g. `M,latest` or `M,SILVER-26-04-01`. Tap to open the corresponding prices. The arrow between Lock Screen columns separates today and tomorrow. A dash means no published rate.
+4. The six dated scripts retain their original tariff defaults. The root .scriptable files are plain text copies for existing users. Copy the JS source into Scriptable.
 
-- **region**: The region code (e.g., `M`)
-- **tariff**: The tariff code (e.g., `SILVER-24-04-03`)
+[Original setup illustration](images/setup.png). Thanks to MatasKaucikas for the setup instructions.
 
----
+## Maintenance
 
-## Available Tariffs
-
-- **SILVER-24-07-01** – July 2024
-- **SILVER-24-04-03** – April 2024
-- **SILVER-23-12-06** – December 2023
-- **SILVER-24-10-01** – October 2024
-- **SILVER-24-12-31** – December 2024
-- **SILVER-25-04-11** – April 2025
-- **SILVER-25-04-15** – April 2025 V2
-- **SILVER-25-09-02** – September 2025 V1
-- **SILVER-26-04-01** – April 2026 formula era (added for formula-era support; API product availability can vary)
-
-**Last checked:** 2026-05-20 (site now includes a post-1 April 2026 formula-era option and pre-2026 budget adjustment display toggle).
-
----
-
-## Supported Regions
-
-- **A** – Eastern England  
-- **B** – East Midlands  
-- **C** – London  
-- **D** – Merseyside and Northern Wales  
-- **E** – West Midlands  
-- **F** – North Eastern England  
-- **G** – North Western England  
-- **H** – Southern England  
-- **J** – South Eastern England  
-- **K** – Southern Wales  
-- **L** – South Western England  
-- **M** – Yorkshire  
-- **N** – Southern Scotland  
-- **P** – Northern Scotland  
-
-![Regions](https://github.com/smalley1992/OctopusEnergyTrackerPrices/assets/21759375/29f4e590-6ab4-48d0-87b4-0192d5e25497)
-
----
-
-## Scriptable Widget Details
-
-This Scriptable widget displays:
-- **Today's Price:** Shown in a large, prominent font.
-- **Tomorrow's Price:** Displayed with an arrow indicating the price change (up for an increase, down for a decrease).
-
-> **Note:** The region is set on line 32 of the script.
-
----
-
-## Installation
-
-### 1. Download Scriptable
-If you haven't already, download and install the [Scriptable app](https://apps.apple.com/us/app/scriptable/id1405459188) from the iOS App Store.
-
-### 2. Add the Script
-- Open Scriptable and tap the **'+'** icon to create a new script.
-- Name the script **Octopus Energy Tracker**.
-
-### 3. Copy and Paste the Code
-- Copy the code from the widget file that corresponds with your desired tariff (available in this GitHub repository).
-- Paste the code into your new script in Scriptable.
-
----
-
-## Usage
-
-After installing the script, add the widget to your home screen by following these steps:
-
-1. **Enter Jiggle Mode:**  
-   Long-press an empty area on your home screen or hold down an app until the icons start jiggling.
-   
-2. **Add the Widget:**  
-   Tap the **'+'** icon in the top left corner, search for **Scriptable**, and select it.
-   
-3. **Choose Widget Size:**  
-   Select the smallest-sized widget for the best layout, then tap **'Add Widget'**.
-   
-4. **Configure the Widget:**  
-   - Tap and hold the newly added widget.
-   - Select **'Edit Widget'**.
-   - Choose the **Energy Tracker** script from the Script option and hit **'Choose'**.
-   
-5. **Place the Widget:**  
-   Move the widget to your preferred location on the home screen.
-
-*Credit to MatasKaucikas for the widget instructions.*
-
-![Widget Setup](https://github.com/smalley1992/OctopusEnergyTrackerPrices/assets/21759375/e7dc68cc-0a3c-4445-85c4-352c2e235a6c)
-
----
-
-This setup will help you keep track of the latest tariff prices and make adjustments as needed via your website or home screen widget. Enjoy tracking your energy tariffs!
+GitHub Pages serves the static files from this repository. Keep CNAME unchanged. Run `python -m http.server` for local previews. Edit rates.js and tools/widget.js, then run `node tools/build.mjs` and `node tools/test.mjs` from the root. Commit the generated scripts. When a new product appears, add its code to versions in rates.js to retain it as an explicit choice after the next launch.
