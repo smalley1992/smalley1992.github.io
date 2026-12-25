@@ -8,7 +8,7 @@ This is the maintained home of the website and both Scriptable layouts. The [ori
 
 The default is North Eastern England (F) and the latest domestic Octopus Tracker product from the [Octopus catalogue](https://api.octopus.energy/v1/products/). If discovery fails, latest uses December 2026 v1 (SILVER-26-12-18) with a warning. Your agreement may differ. Select the version on your bill to keep it fixed. [Example for Yorkshire in April 2026](https://octopustracker.small3y.co.uk/?region=M&tariff=SILVER-26-04-01).
 
-The site shows published VAT-inclusive pence per kWh, excluding standing charges. The chart compares electricity with Flexible Octopus Direct Debit. Missing prices stay blank. The optional legacy estimate subtracts 3.5p for electricity and 0.33p for gas on dates from April 2026 for older products only. Leave it off if the reduction is already included. Widgets always show API rates. See the [Tracker FAQ](https://octopus.energy/tracker-faqs/).
+The site shows published VAT-inclusive pence per kWh, excluding standing charges. Switch between electricity and gas to compare Tracker against Flexible Octopus Direct Debit over 7, 14 or 30 days. Hover, tap or use arrow keys for prices on a particular date. Open Daily prices for a table. The sun and moon button saves the theme on your device. Gaps indicate missing prices. The optional legacy estimate subtracts 3.5p for electricity and 0.33p for gas on dates from April 2026 for older products only. Leave it off if the reduction is already included. Widgets always show API rates. See the [Tracker FAQ](https://octopus.energy/tracker-faqs/).
 
 [Region map](images/regions.png)
 

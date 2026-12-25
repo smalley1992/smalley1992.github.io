@@ -20,7 +20,7 @@ const names = [
   "Northern Scotland",
 ];
 Array.from(regions).forEach((r, i) =>
-  region.add(new Option(r + " · " + names[i], r)),
+  region.add(new Option(names[i] + " (" + r + ")", r)),
 );
 function label(code) {
   return (
@@ -62,122 +62,294 @@ async function get(url) {
   if (!Array.isArray(data.results)) throw Error("Invalid data");
   return data;
 }
-function showFuel(id, a, b, failed, d) {
-  if (failed) {
-    el(id).textContent = "Could not load rates. Try Refresh.";
-    return;
-  }
-  let change = "";
-  if (a !== null && b !== null) {
-    const diff = Number(formatPrice(b)) - Number(formatPrice(a));
-    change =
-      diff === 0
-        ? "Same"
-        : (diff > 0 ? "↑ " : "↓ ") +
-          (a === 0
-            ? formatPrice(Math.abs(diff)) + "p"
-            : (100 * Math.abs(diff / a)).toFixed(1) + "%");
-  }
-  el(id).innerHTML =
-    "<strong>" +
-    (a === null ? "—" : formatPrice(a) + "<small>p</small>") +
-    "</strong>" +
-    (a === null ? "<p>No rate published</p>" : "") +
-    '<div class="following">' +
-    (d === today
+let fuel = "electricity",
+  snapshots,
+  activeIndex;
+const chart = el("chart"),
+  range = el("range");
+const money = (value) => (value === null ? "—" : formatPrice(value) + "p");
+function difference(value, base, percent = false) {
+  const delta =
+    Math.round(Number(formatPrice(value)) * 100) -
+    Math.round(Number(formatPrice(base)) * 100);
+  if (delta === 0) return "No change";
+  const direction = delta > 0 ? "up" : "down";
+  const amount =
+    percent && Math.abs(base) >= 1
+      ? Math.abs(delta / Number(formatPrice(base))).toFixed(1) + "%"
+      : formatPrice(Math.abs(delta) / 100) + "p";
+  return (
+    '<span class="delta ' +
+    direction +
+    '"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5H6m13 0v13"/></svg><span class="sr">' +
+    direction +
+    " </span>" +
+    amount +
+    "</span>"
+  );
+}
+function showFuel(id, values, next, failed, date) {
+  const a = values.at(-1),
+    base = values.at(-2);
+  const following =
+    date === today
       ? "Tomorrow"
-      : dateLabel(shift(d, 1), {
+      : dateLabel(shift(date, 1), {
           weekday: "short",
           day: "numeric",
           month: "short",
-        })) +
-    "<b>" +
-    (b === null
-      ? d >= today
-        ? "Not published yet"
-        : "No rate published"
-      : formatPrice(b) + "p &nbsp; " + change) +
-    "</b></div>";
+        });
+  const before =
+    date === today
+      ? "yesterday"
+      : dateLabel(shift(date, -1), { day: "numeric", month: "short" });
+  const status = failed
+    ? "Try Refresh"
+    : a === null
+      ? "No rate published"
+      : base === null
+        ? "No previous rate"
+        : difference(a, base) + " <span>vs " + before + "</span>";
+  const pending =
+    '<span class="pending"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#clock"/></svg>' +
+    (date >= today ? "Not published yet" : "No rate published") +
+    "</span>";
+  el(id).innerHTML =
+    '<div class="value"><strong>' +
+    (a === null ? "—" : formatPrice(a)) +
+    '</strong> p/kWh</div><div class="change">' +
+    status +
+    '</div><div class="following">' +
+    following +
+    (failed
+      ? "<span>Unavailable</span>"
+      : next === null
+        ? pending
+        : "<b>" +
+          money(next) +
+          (a === null ? "" : " " + difference(next, a, true)) +
+          "</b>") +
+    "</div>";
 }
-function plot(days, series) {
+function plot() {
+  if (!snapshots) return;
+  const length = Number(range.value);
+  const { days, tracker, flex } = snapshots[fuel];
+  const dates = days.slice(-length),
+    rates = tracker.slice(-length),
+    comparison = flex.slice(-length);
   const fmt = (v) => (v === null ? "—" : formatPrice(v));
-  el("daily").innerHTML = days
+  const short = (d) => dateLabel(d, { day: "numeric", month: "short" });
+  const full = (d) =>
+    dateLabel(d, { weekday: "short", day: "numeric", month: "short" });
+  el("caption").textContent =
+    (fuel === "gas" ? "Gas" : "Electricity") +
+    " in p/kWh · Flexible Octopus Direct Debit";
+  el("daily").innerHTML = dates
     .map(
       (d, i) =>
         "<tr><td>" +
-        dateLabel(d, { day: "numeric", month: "short" }) +
+        full(d) +
         "</td><td>" +
-        fmt(series[0][i]) +
+        fmt(rates[i]) +
         "</td><td>" +
-        fmt(series[1][i]) +
+        fmt(comparison[i]) +
         "</td></tr>",
     )
     .join("");
-  const numbers = series.flat().filter(Number.isFinite);
+  const numbers = [...rates, ...comparison].filter(Number.isFinite);
   if (!numbers.length) {
-    el("chart").textContent = "No rates available for this week.";
+    chart.textContent = "No rates for these dates. Try another tariff or date.";
     return;
   }
-  const lo = Math.floor(Math.min(...numbers)) - 1,
-    hi = Math.ceil(Math.max(...numbers)) + 1;
-  const x = (i) => 55 + 75 * i,
-    y = (n) => 15 + (120 * (hi - n)) / (hi - lo);
-  let svg = '<svg viewBox="0 0 540 169" aria-hidden="true">';
-  for (let i = 0; i <= 2; i++) {
-    const v = lo + (i * (hi - lo)) / 2;
+  const width = chart.clientWidth,
+    height = chart.clientHeight;
+  const min = Math.min(...numbers),
+    max = Math.max(...numbers);
+  const rough = Math.max((max - min) / 4, 0.1),
+    pow = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
+    .map((n) => n * pow)
+    .find((n) => n >= rough);
+  const bottom = Math.floor(min / step) * step;
+  const intervals = Math.max(3, Math.ceil((max - bottom) / step - 1e-8));
+  const low =
+    bottom - Math.floor((intervals - (max - bottom) / step) / 2) * step;
+  const x = (i) => 44 + ((width - 70) * i) / (length - 1);
+  const y = (v) => 12 + (height - 48) * (1 - (v - low) / (step * intervals));
+  const last = length - 1;
+  const ticks = Math.min(7, Math.max(3, Math.floor((width - 24) / 72)), length);
+  let svg =
+    '<svg width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>';
+  for (let i = 0; i <= intervals; i++) {
+    const v = low + step * i;
     svg +=
-      '<path stroke="#494269" d="M42 ' +
+      '<path class="grid" d="M44 ' +
       y(v) +
-      'h490"/><text x="1" y="' +
+      "H" +
+      x(last) +
+      '"/><text text-anchor="end" x="32" y="' +
       (y(v) + 4) +
       '">' +
-      v +
+      Number(v.toFixed(2)) +
       "p</text>";
   }
-  days.forEach(
-    (d, i) =>
-      (svg +=
-        '<text text-anchor="middle" x="' +
-        x(i) +
-        '" y="161">' +
-        dateLabel(d, { weekday: "short" }) +
-        "</text>"),
-  );
-  series.forEach((values, k) => {
-    const color = k ? "#ffaad9" : "#65f1d4";
-    values.forEach((v, i) => {
-      if (v === null) return;
-      if (i && values[i - 1] !== null)
+  for (let t = 0; t < ticks; t++) {
+    const i = Math.round((last * t) / (ticks - 1));
+    svg +=
+      '<text x="' +
+      x(i) +
+      '" text-anchor="middle" y="' +
+      (height - 5) +
+      '">' +
+      short(dates[i]) +
+      "</text>";
+  }
+  // Separate paths prevent missing days being bridged or shaded.
+  function lines(values, main) {
+    let start = 0;
+    values.forEach((value, i) => {
+      if (value === null) {
+        start = i + 1;
+        return;
+      }
+      if (values[i + 1] != null) return;
+      const path =
+        "M" +
+        values
+          .slice(start, i + 1)
+          .map((v, j) => x(start + j) + " " + y(v))
+          .join(" L");
+      if (main)
         svg +=
-          '<path stroke="' +
-          color +
-          '" stroke-width="2.6" stroke-dasharray="' +
-          (k ? "6 4" : "none") +
-          '" d="M' +
-          x(i - 1) +
-          " " +
-          y(values[i - 1]) +
-          "L" +
-          x(i) +
-          " " +
-          y(v) +
-          '"/>';
+          '<path fill="url(#fill)" d="' +
+          path +
+          " V" +
+          y(low) +
+          " H" +
+          x(start) +
+          'Z"/>';
       svg +=
-        '<circle fill="' +
-        color +
-        '" cx="' +
-        x(i) +
-        '" cy="' +
-        y(v) +
-        '" r="4"><title>' +
-        days[i] +
-        " · " +
-        fmt(v) +
-        "p</title></circle>";
+        '<path class="' + (main ? "line" : "baseline") + '" d="' + path + '"/>';
+      if (!main && i === start)
+        svg +=
+          '<circle class="isolated" cx="' +
+          x(i) +
+          '" cy="' +
+          y(value) +
+          '" r="3"/>';
     });
+  }
+  lines(comparison, false);
+  lines(rates, true);
+  rates.forEach((v, i) => {
+    if (v === null) return;
+    svg +=
+      '<circle class="point" cx="' +
+      x(i) +
+      '" cy="' +
+      y(v) +
+      '" r="' +
+      (length === 7 ? 4.5 : 2.7) +
+      '" data-price="' +
+      fmt(v) +
+      '"/>';
   });
-  el("chart").innerHTML = svg + "</svg>";
+  chart.innerHTML =
+    svg +
+    '<path class="cursor" visibility="hidden"/></svg><div class="tip" role="status" hidden></div>';
+  const tip = chart.querySelector(".tip"),
+    guide = chart.querySelector(".cursor");
+  function inspect(i) {
+    activeIndex = Math.min(Math.max(i, 0), last);
+    const n = activeIndex;
+    guide.setAttribute("visibility", "visible");
+    guide.setAttribute("d", "M" + x(n) + " 4V" + y(low));
+    tip.hidden = false;
+    tip.innerHTML =
+      "<b>" +
+      full(dates[n]) +
+      "</b><div>Tracker <b>" +
+      money(rates[n]) +
+      "</b></div><div>Flexible <b>" +
+      money(comparison[n]) +
+      "</b></div>";
+    tip.style.left =
+      Math.max(
+        0,
+        Math.min(
+          width - tip.offsetWidth,
+          x(n) + (x(n) > width / 2 ? -tip.offsetWidth - 12 : 12),
+        ),
+      ) + "px";
+  }
+  function hide() {
+    tip.hidden = true;
+    guide.setAttribute("visibility", "hidden");
+  }
+  function pointer(e) {
+    inspect(
+      Math.round(
+        ((e.clientX - chart.getBoundingClientRect().left - 44) / (width - 70)) *
+          last,
+      ),
+    );
+  }
+  chart.onpointermove = chart.onpointerdown = pointer;
+  chart.onpointerleave = (e) => {
+    if (e.pointerType !== "touch") hide();
+  };
+  chart.onblur = hide;
+  chart.onfocus = () => inspect(last);
+  chart.onkeydown = (e) => {
+    if (e.key === "Escape") hide();
+    if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+      e.preventDefault();
+      inspect((activeIndex ?? last) + (e.key === "ArrowLeft" ? -1 : 1));
+    }
+  };
 }
+chart.tabIndex = 0;
+chart.setAttribute("role", "group");
+chart.setAttribute(
+  "aria-label",
+  "Price history. Use arrow keys to inspect dates or open Daily prices for the table.",
+);
+let lastWidth = 0;
+new ResizeObserver(([entry]) => {
+  if (entry.contentRect.width !== lastWidth) {
+    lastWidth = entry.contentRect.width;
+    plot();
+  }
+}).observe(chart);
+function setFuel(next) {
+  fuel = next;
+  el("powerTab").setAttribute("aria-pressed", fuel === "electricity");
+  el("gasTab").setAttribute("aria-pressed", fuel === "gas");
+  document.querySelector(".history").dataset.fuel = fuel;
+  plot();
+}
+el("powerTab").onclick = () => setFuel("electricity");
+el("gasTab").onclick = () => setFuel("gas");
+range.onchange = plot;
+function syncTheme() {
+  const label =
+    document.documentElement.dataset.theme === "light"
+      ? "Switch to dark theme"
+      : "Switch to light theme";
+  el("theme").setAttribute("aria-label", label);
+  el("theme").title = label;
+}
+el("theme").onclick = () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+  try {
+    localStorage.setItem("theme", root.dataset.theme);
+  } catch {}
+  syncTheme();
+};
+syncTheme();
+
 async function refresh() {
   const run = ++generation,
     d = day.value,
@@ -192,7 +364,7 @@ async function refresh() {
   el("next").disabled = d === day.max;
   el("dateTitle").textContent =
     (d === today ? "Today, " : "") +
-    dateLabel(d, { day: "numeric", month: "long", year: "numeric" });
+    dateLabel(d, { day: "numeric", month: "short", year: "numeric" });
   el("parameter").textContent = r + "," + selection;
   const legacy =
     selection !== "latest" &&
@@ -200,8 +372,21 @@ async function refresh() {
     d >= "2026-04-01";
   el("adjustLabel").hidden = !legacy;
   const discount = legacy && el("adjust").checked;
-  for (const id of ["gas", "electricity", "chart"])
-    el(id).textContent = "Loading…";
+
+  snapshots = null;
+  el("updated").textContent = "Updating…";
+  el("refresh").disabled = true;
+  for (const id of ["electricity", "gas"])
+    el(id).innerHTML =
+      '<div class="value"><strong>—</strong> p/kWh</div><div class="change">Loading…</div><div class="following">—</div>';
+  chart.onkeydown =
+    chart.onpointermove =
+    chart.onpointerdown =
+    chart.onpointerleave =
+    chart.onfocus =
+    chart.onblur =
+      null;
+  chart.textContent = "Loading prices…";
   el("daily").replaceChildren();
   const warnings = [];
   el("notice").textContent = "";
@@ -224,37 +409,55 @@ async function refresh() {
       "This date predates the selected tariff. Choose an earlier version.",
     );
   if (discount) warnings.push("Showing estimated discounted prices.");
-  const [electric, gas, flex] = await Promise.all(
-    [
-      endpoint(code, r, "electricity", d, 6),
-      endpoint(code, r, "gas", d),
-      endpoint("VAR-22-11-01", r, "electricity", d, 6),
-    ].map((url) =>
-      get(url)
-        .then((data) => data.results)
-        .catch(() => null),
+
+  const fuels = ["electricity", "gas"];
+  const results = await Promise.all(
+    [code, "VAR-22-11-01"].flatMap((product) =>
+      fuels.map((id) =>
+        get(endpoint(product, r, id, d, 29))
+          .then((data) => data.results)
+          .catch(() => null),
+      ),
     ),
   );
   if (run !== generation) return;
-  function rate(rows, date) {
-    const v = price(rows || [], date);
-    return v === null
-      ? null
-      : v -
-          (discount && date >= "2026-04-01" ? (rows === gas ? 0.33 : 3.5) : 0);
-  }
-  for (const [id, rows] of [
-    ["electricity", electric],
-    ["gas", gas],
-  ])
-    showFuel(id, rate(rows, d), rate(rows, shift(d, 1)), !rows, d);
-  if (!flex) warnings.push("Flexible comparison unavailable.");
+  const days = Array.from({ length: 30 }, (_, i) => shift(d, i - 29));
+  snapshots = {};
+  fuels.forEach((id, i) => {
+    const rows = results[i],
+      base = results[i + 2];
+    const rate = (date) => {
+      const value = price(rows || [], date);
+      return value === null
+        ? null
+        : value -
+            (discount && date >= "2026-04-01"
+              ? id === "gas"
+                ? 0.33
+                : 3.5
+              : 0);
+    };
+    const tracker = days.map(rate);
+    snapshots[id] = {
+      days,
+      tracker,
+      flex: days.map((date) => price(base || [], date)),
+    };
+    showFuel(id, tracker, rate(shift(d, 1)), !rows, d);
+    if (!base) warnings.push("Flexible " + id + " unavailable.");
+    if (!rows) warnings.push("Could not load " + id + " prices.");
+  });
   el("notice").textContent = warnings.join(" ");
-  const days = Array.from({ length: 7 }, (_, i) => shift(d, i - 6));
-  plot(days, [
-    days.map((date) => rate(electric, date)),
-    days.map((date) => price(flex || [], date)),
-  ]);
+  el("updated").textContent = results.every(Boolean)
+    ? "Updated " +
+      new Date().toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Europe/London",
+      })
+    : "Retry";
+  el("refresh").disabled = false;
+  plot();
 }
 for (const input of [region, tariff])
   input.onchange = () => {
@@ -264,7 +467,13 @@ for (const input of [region, tariff])
     el("adjust").checked = false;
     refresh();
   };
-day.onchange = el("adjust").onchange = el("refresh").onclick = refresh;
+day.onchange = el("adjust").onchange = refresh;
+el("refresh").onclick = tick;
+day.addEventListener("click", () => {
+  try {
+    day.showPicker?.();
+  } catch {}
+});
 el("prev").onclick = () => {
   day.value = shift(day.value, -1);
   refresh();

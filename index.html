@@ -4,84 +4,186 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Octopus Tracker | Daily electricity and gas prices</title>
-    <link rel="icon" href="favicon.ico" />
-    <link rel="stylesheet" href="styles.css" />
+    <meta
+      name="description"
+      content="Check today's Octopus Tracker electricity and gas prices in your region, see tomorrow's rates when published and compare with Flexible Octopus."
+    />
+    <link rel="icon" href="images/mark.svg" />
+    <link
+      rel="preload"
+      as="font"
+      href="fonts/dm-sans.woff2"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css?v=2" />
+    <script>
+      try {
+        if (localStorage.getItem("theme") === "light")
+          document.documentElement.dataset.theme = "light";
+      } catch {}
+    </script>
     <script defer src="rates.js"></script>
-    <script defer src="script.js"></script>
+    <script defer src="script.js?v=2"></script>
   </head>
   <body>
-    <header>
-      <h1>
-        <svg viewBox="0 0 64 56" width="48" aria-hidden="true">
+    <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <g id="down"><path d="m7 10 5 5 5-5" /></g>
+        <g id="bolt"><path d="M14 2 4 14h7l-1 8 10-12h-7z" /></g>
+        <g id="flame">
           <path
-            d="M11 32V23a21 21 0 0 1 42 0v9q0 9 9 6c0 11-12 14-18 6q-3 11-12 11T20 44C14 52 2 49 2 38q9 3 9-6"
-            fill="#ff89d1"
+            d="M11 2c1 6-7 8-7 13a8 8 0 0 0 16 0q0-5-3-8 0 4-3 5 2-6-3-10Z"
           />
-          <g fill="#1b123f">
-            <circle cx="23" cy="24" r="3" />
-            <circle cx="41" cy="24" r="3" />
-          </g>
-          <path
-            d="M28 30q4 6 8 0"
-            fill="none"
-            stroke="#1b123f"
-            stroke-width="3"
-            stroke-linecap="round"
-          /></svg
-        >Octopus Tracker
-      </h1>
-      <button id="widgets">iOS widgets</button>
+        </g>
+        <g id="calendar">
+          <rect x="3" y="5" width="18" height="16" rx="3" />
+          <path d="M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1" />
+        </g>
+        <g id="clock">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </g>
+        <g id="cross"><path d="M6 6l12 12M6 18 18 6" /></g>
+      </defs>
+    </svg>
+    <header>
+      <div class="wrap">
+        <h1>
+          <img src="images/mark.svg" alt="" width="43" height="40" />Octopus
+          Tracker
+        </h1>
+        <button id="widgets">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="5" y="2" width="14" height="20" rx="3" />
+            <path d="M11 18h2" /></svg
+          >iOS widgets
+        </button>
+        <button id="theme" aria-label="Switch to light theme">
+          <svg aria-hidden="true" class="sun" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4" />
+            <path
+              d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+            /></svg
+          ><svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.5 14A9 9 0 0 1 10 3.5a9 9 0 1 0 10.5 10.5Z" />
+          </svg>
+        </button>
+      </div>
     </header>
-    <main>
-      <section class="controls" aria-label="Price settings">
-        <label>Region<select id="region"></select></label>
-        <label>Tracker version<select id="tariff"></select></label>
-        <label>Date<input type="date" id="day" /></label>
+    <main class="wrap">
+      <section class="toolbar" aria-label="Price settings">
+        <label class="field"
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0" />
+            <circle cx="12" cy="10" r="2.7" />
+          </svg>
+          <select id="region" aria-label="Region"></select
+          ><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#down" /></svg
+        ></label>
+        <label class="field"
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <path
+              d="M3 4a1 1 0 0 1 1-1h8l9 9a1.7 1.7 0 0 1 0 2l-7 7a1.7 1.7 0 0 1-2 0l-9-9Z"
+            />
+            <circle cx="8" cy="8" r="1.3" />
+          </svg>
+          <select id="tariff" aria-label="Tracker version"></select
+          ><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#down" /></svg
+        ></label>
+        <div class="dateNav">
+          <button id="prev" aria-label="Previous day">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#down" transform="rotate(90 12 12)" />
+            </svg>
+          </button>
+          <label class="date"
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#calendar" /></svg
+            ><span id="dateTitle"></span
+            ><input type="date" aria-label="Choose date" id="day"
+          /></label>
+          <button id="next" aria-label="Next day">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#down" transform="rotate(-90 12 12)" />
+            </svg>
+          </button>
+        </div>
       </section>
-      <p id="notice" role="status"></p>
-      <div class="nav">
-        <button id="prev" aria-label="Previous day">‹</button>
-        <h2 id="dateTitle"></h2>
-        <button id="next" aria-label="Next day">›</button>
-      </div>
-      <section class="board" aria-label="Unit rates" aria-live="polite">
-        <article>
-          <h3>
-            <svg viewBox="0 0 24 24">
-              <path d="M14 1 3 14h7l-1 9L21 9h-8z" /></svg
-            >Electricity
-          </h3>
-          <div id="electricity"></div>
-        </article>
-        <article>
-          <h3>
-            <svg viewBox="0 0 24 24">
-              <path
-                d="M10 1C12 7 4 9 4 15a8 8 0 0 0 16 0q0-5-3-8 0 5-3 5Q16 5 10 1"
-              /></svg
-            >Gas
-          </h3>
-          <div id="gas"></div>
-        </article>
-      </section>
-      <div class="meta">
-        <span>Per kWh including VAT · UK time</span
-        ><button id="refresh">Refresh</button>
-      </div>
       <label id="adjustLabel" hidden
         ><input type="checkbox" id="adjust" /> Estimate legacy discount (−3.5p
         electricity, −0.33p gas). Only use if missing from published
         rates.</label
       >
-      <section class="history">
-        <h2>Electricity over 7 days</h2>
-        <p class="legend">
-          Tracker <span>Flexible Octopus (Direct Debit)</span>
-        </p>
+      <p id="notice" role="status"></p>
+      <section class="board" aria-label="Daily unit rates" aria-live="polite">
+        <article>
+          <h2>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#bolt" /></svg
+            >Electricity
+          </h2>
+          <div id="electricity"></div>
+        </article>
+        <article>
+          <h2>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#flame" /></svg
+            >Gas
+          </h2>
+          <div id="gas"></div>
+        </article>
+      </section>
+      <div class="meta">
+        <span>Prices include VAT <span class="dot">·</span> UK time</span
+        ><button id="refresh" aria-label="Refresh prices">
+          <span id="updated">Refresh</span
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5" />
+          </svg>
+        </button>
+      </div>
+      <section class="history" aria-labelledby="history-title">
+        <div class="history-head">
+          <h2 id="history-title">Price history</h2>
+          <div class="segment" role="group" aria-label="Fuel">
+            <button id="powerTab" aria-pressed="true">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <use href="#bolt" /></svg
+              >Electricity
+            </button>
+            <button id="gasTab" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <use href="#flame" /></svg
+              >Gas
+            </button>
+          </div>
+          <label class="field"
+            ><select id="range" aria-label="History length">
+              <option value="7">7 days</option>
+              <option value="14">14 days</option>
+              <option value="30">30 days</option></select
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#down" /></svg
+          ></label>
+        </div>
+        <div class="legend">
+          <span>Tracker</span
+          ><span>Flexible Octopus <span class="dd">(Direct Debit)</span></span
+          ><span>p/kWh</span>
+        </div>
         <div id="chart"></div>
         <details>
-          <summary>Daily prices in p/kWh</summary>
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M3 10h18M3 15h18M10 4v16" /></svg
+            >Daily prices<svg aria-hidden="true" viewBox="0 0 24 24">
+              <use href="#down" />
+            </svg>
+          </summary>
           <table>
+            <caption id="caption"></caption>
             <thead>
               <tr>
                 <th>Date</th>
@@ -95,35 +197,48 @@
       </section>
       <aside id="referral">
         <a href="https://share.octopus.energy/teal-lion-434" rel="sponsored"
-          >Join Octopus Energy with my referral link</a
-        >
-        <button aria-label="Dismiss referral" id="dismiss">×</button>
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="3" y="8" width="18" height="4" rx="1" />
+            <path
+              d="M5 12v9h14v-9m-7 9V8c-1-7-8-7-7-2q0 2 7 2c1-7 8-7 7-2q0 2-7 2"
+            /></svg
+          >Join Octopus Energy with my referral link
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M6 18 18 6H7m11 0v11" /></svg
+        ></a>
+        <button aria-label="Dismiss referral" id="dismiss">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <use href="#cross" />
+          </svg>
+        </button>
       </aside>
     </main>
-    <footer>
-      Independent tracker ·
-      <a href="https://octopus.energy/tracker-faqs/">Octopus Energy FAQ</a> ·
+    <footer class="wrap">
+      <span>Independent tracker</span>
+      <a href="https://octopus.energy/tracker-faqs/">Octopus Energy FAQ</a>
       <a href="https://github.com/smalley1992/smalley1992.github.io">GitHub</a>
     </footer>
-    <dialog>
-      <button id="close" aria-label="Close">×</button>
-      <h2>iOS widgets</h2>
+    <dialog aria-labelledby="widgetTitle">
+      <button id="close" aria-label="Close">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#cross" /></svg>
+      </button>
+      <h2 id="widgetTitle">iOS widgets</h2>
       <p>
         Install
         <a href="https://apps.apple.com/gb/app/scriptable/id1405459188"
           >Scriptable</a
-        >, then copy the script into a new script and save it.
+        >. Paste the code into a new script and save it.
       </p>
       <button id="copy">Copy widget script</button>
       <a href="OctopusTrackerSmallWidget.js">View code</a>
       <p>
-        Add a small Home Screen or rectangular Lock Screen Scriptable widget.
-        Choose your saved script and enter this parameter for your selection.
+        Add a small Home Screen or rectangular Lock Screen widget. Choose your
+        script and enter this parameter for your current selection.
       </p>
       <code id="parameter"></code>
       <p>
-        Use “latest” to follow new products automatically. Check your bill for
-        your own version.
+        “Latest” follows new tariffs automatically. Check your bill to find your
+        own version.
       </p>
     </dialog>
   </body>
